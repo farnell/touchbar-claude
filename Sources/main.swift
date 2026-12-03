@@ -539,6 +539,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 }
 
 // `TouchbarClaude --version` style CLI flags are not needed; just run the app.
+// `TouchbarClaude --check-terminal-permission`: prints whether this app may control Terminal
+// (needed to jump to a session's tab), without asking. Run it with `open` so macOS checks this
+// app, not the terminal you typed it in:
+//   open -n -W --stdout /dev/stdout "build/Touchbar Claude.app" --args --check-terminal-permission
+if CommandLine.arguments.contains("--check-terminal-permission") {
+    print(TerminalTabs.permissionStatus())
+    exit(0)
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

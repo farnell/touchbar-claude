@@ -99,7 +99,11 @@ Each chip shows the session's name, the one Claude Code shows in `claude agents`
 - **Hold a chip** to see that session's details. Tap while they show to jump to it.
 - **Tap or hold the mascot** for the session the mascot is reacting to, as before.
 
-The macOS permission is tied to the app's build. After `./build.sh` you may be asked again; you can change it in System Settings → Privacy & Security → Automation.
+You can change the permission in System Settings → Privacy & Security → Automation. Terminal doesn't need restarting. To check it without tapping:
+
+```bash
+open -n -W --stdout /dev/stdout "build/Touchbar Claude.app" --args --check-terminal-permission
+```
 
 <br>
 

@@ -308,6 +308,19 @@ enum TerminalTabs {
         return nil
     }
 
+    /// Whether macOS lets this app control Terminal, checked without asking you.
+    static func permissionStatus() -> String {
+        let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.Terminal")
+        let status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, false)
+        switch status {
+        case noErr: return "allowed: Touchbar Claude may control Terminal"
+        case OSStatus(errAEEventNotPermitted): return "denied: turn it on in System Settings > Privacy & Security > Automation"
+        case OSStatus(errAEEventWouldRequireUserConsent): return "not asked yet: macOS will ask on your first tap"
+        case OSStatus(procNotFound): return "unknown: Terminal isn't running"
+        default: return "unknown (status \(status))"
+        }
+    }
+
     private struct Tab { var window: Int32; var index: Int32; var tty: String; var title: String }
 
     /// Every Terminal tab. The script takes no input, so nothing from a session ends up in it.
