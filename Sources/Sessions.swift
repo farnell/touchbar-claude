@@ -324,8 +324,36 @@ enum TerminalTabs {
 
     private struct Tab { var window: Int32; var index: Int32; var tty: String; var title: String }
 
-    /// Every Terminal tab. The script takes no input, so nothing from a session ends up in it.
+    /// Every Terminal tab. The scripts take no input, so nothing from a session ends up in them.
+    /// Asks Terminal for every window's id, tab ttys and tab titles in three bulk requests (~0.2 s);
+    /// walking tab by tab costs one request per tab, which took 2-5 s with ~25 windows open,
+    /// longer while Terminal is busy printing. The walk stays as the fallback.
     private static func tabs() -> [Tab] {
+        let bulk = """
+        tell application "Terminal"
+            return {id of windows, tty of tabs of windows, custom title of tabs of windows}
+        end tell
+        """
+        var err: NSDictionary?
+        if let r = NSAppleScript(source: bulk)?.executeAndReturnError(&err), err == nil, r.numberOfItems == 3,
+           let ids = r.atIndex(1), let ttys = r.atIndex(2), let titles = r.atIndex(3),
+           ids.numberOfItems == ttys.numberOfItems, ids.numberOfItems == titles.numberOfItems {
+            var out: [Tab] = []
+            var ok = true
+            for wi in stride(from: 1, through: ids.numberOfItems, by: 1) {
+                guard let w = ids.atIndex(wi)?.int32Value, let ts = ttys.atIndex(wi), let ns = titles.atIndex(wi),
+                      ts.numberOfItems == ns.numberOfItems else { ok = false; break }
+                for ti in stride(from: 1, through: ts.numberOfItems, by: 1) {
+                    out.append(Tab(window: w, index: Int32(ti), tty: ts.atIndex(ti)?.stringValue ?? "",
+                                   title: ns.atIndex(ti)?.stringValue ?? ""))
+                }
+            }
+            if ok { return out }
+        }
+        return slowTabs()
+    }
+
+    private static func slowTabs() -> [Tab] {
         let source = """
         set out to {}
         tell application "Terminal"
