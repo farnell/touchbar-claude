@@ -159,14 +159,13 @@ final class StatusModel {
     /// Brings the app running the focus session to the front (Terminal, iTerm, VS Code, Claude...).
     func activateFocusApp() { activate(sessionId: focusSession?.id) }
 
-    /// Brings the app running `sid` to the front; in Terminal, also selects the session's own tab.
+    /// Brings the session to the front: its own Terminal tab when one shows it (a session run in the
+    /// tab, or a background session shown by `claude agents`), else the app running it.
     func activate(sessionId sid: String?) {
         var target: NSRunningApplication?
         var tty: String?
         if let sid {
-            let meta = Self.dir.deletingLastPathComponent().appendingPathComponent("meta/\(sid)")
-            let lines = (try? String(contentsOf: meta, encoding: .utf8))?
-                .components(separatedBy: "\n") ?? []
+            let lines = SessionMeta.lines(sid)
             // Walk up from the first ancestor still alive to the GUI app that owns it.
             let pids = (lines.count > 3 ? lines[3] : "").split(separator: " ").compactMap { pid_t($0) }
             if let live = pids.first(where: { kill($0, 0) == 0 }) { target = Self.guiApp(above: live) }
@@ -174,11 +173,16 @@ final class StatusModel {
             if target == nil, lines.count > 2, !lines[2].isEmpty {
                 target = NSRunningApplication.runningApplications(withBundleIdentifier: lines[2]).first
             }
-        }
-        if target == nil {   // no session info: fall back to the Claude desktop app if it's open
+            // No app above it (a background session run by Claude Code's daemon) or Terminal:
+            // look for the session's tab in Terminal.
+            let terminal = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Terminal").first
+            if let terminal, target == nil || target == terminal {
+                if TerminalTabs.select(tty: tty, title: SessionTitles.title(sessionId: sid)) { return }
+                if target == nil { target = terminal }   // no tab shows it: Terminal is still the best guess
+            }
+        } else {   // no session info: fall back to the Claude desktop app if it's open
             target = NSRunningApplication.runningApplications(withBundleIdentifier: "com.anthropic.claudefordesktop").first
         }
-        if let tty, target?.bundleIdentifier == "com.apple.Terminal", TerminalTabs.select(tty: tty) { return }
         target?.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
     }
 

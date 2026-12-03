@@ -93,9 +93,9 @@ With two or more Claude Code sessions running, the bar shows one chip per sessio
 
 Chips are sorted by who needs you: asking first, then finished, then working, then idle. Within a group, the one that has waited longest comes first.
 
-Each chip is named after its git branch, or its project when it is on `main` or `master`. Projects that share a prefix show only what differs (`datadingo-app` and `datadingo-api` become `app` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
+Each chip shows the session's name, the one Claude Code shows in `claude agents` and as the tab title (a name you gave it, else its AI-written title). A session without a name yet shows its git branch, or its project on `main` or `master`. Projects that share a prefix show only what differs (`datadingo-app` and `datadingo-api` become `app` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
 
-- **Tap a chip** to jump to that session's Terminal tab. The first time, macOS asks whether Touchbar Claude may control Terminal. If you say no, a tap only brings Terminal forward. Other apps (iTerm, VS Code, the Claude app) are brought forward without picking a tab.
+- **Tap a chip** to jump to that session's Terminal tab: the tab running it, or for a background session, the `claude agents` tab showing it (found by its title). If no tab shows it, Terminal comes forward. The first time, macOS asks whether Touchbar Claude may control Terminal. If you say no, a tap only brings Terminal forward. Other apps (iTerm, VS Code, the Claude app) are brought forward without picking a tab.
 - **Hold a chip** to see that session's details. Tap while they show to jump to it.
 - **Tap or hold the mascot** for the session the mascot is reacting to, as before.
 

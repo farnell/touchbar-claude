@@ -61,7 +61,8 @@ extension StatusModel {
             default: kind = .idle; elapsed = nil
             }
             let (project, short) = SessionMeta.names(s.id)
-            out.append((Chip(sessionId: s.id, kind: kind, name: short, elapsed: elapsed), s.since, project))
+            let name = SessionTitles.title(sessionId: s.id) ?? short
+            out.append((Chip(sessionId: s.id, kind: kind, name: name, elapsed: elapsed), s.since, project))
         }
         // Projects sharing a prefix ("datadingo-app", "datadingo-api") show only what differs.
         // Each project drops the longest prefix it shares with any other one.
@@ -241,11 +242,58 @@ enum ChipsRenderer {
     }
 }
 
+// MARK: - Session names
+
+/// The session's name, as Claude Code shows it (and sets as the terminal tab's title): a name you
+/// gave it, else its agent name, else its AI-written title. Read from the transcript, only the
+/// bytes added since the last read, at most every 2 seconds per session.
+enum SessionTitles {
+    private struct Entry { var offset: UInt64 = 0; var tail = Data(); var custom = "", agent = "", ai = ""; var checked = -10.0 }
+    private static var cache: [String: Entry] = [:]
+    private static let needles = ["\"custom-title\"", "\"agent-name\"", "\"ai-title\""].map { Data($0.utf8) }
+
+    static func title(sessionId sid: String) -> String? {
+        guard let path = SessionMeta.lines(sid).first, !path.isEmpty else { return nil }
+        var e = cache[path] ?? Entry()
+        let now = CACurrentMediaTime()
+        if now - e.checked >= 2 {
+            e.checked = now
+            read(path, &e)
+            cache[path] = e
+        }
+        let t = !e.custom.isEmpty ? e.custom : !e.agent.isEmpty ? e.agent : e.ai
+        return t.isEmpty ? nil : t
+    }
+
+    private static func read(_ path: String, _ e: inout Entry) {
+        guard let fh = FileHandle(forReadingAtPath: path) else { return }
+        defer { try? fh.close() }
+        let size = (try? fh.seekToEnd()) ?? 0
+        if size < e.offset { e = Entry(checked: e.checked) }   // file was rewritten
+        guard size > e.offset else { return }
+        try? fh.seek(toOffset: e.offset)
+        let new = fh.readDataToEndOfFile()
+        e.offset += UInt64(new.count)
+        var lines = (e.tail + new).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        e.tail = Data(lines.removeLast())   // a half-written last line waits for the next read
+        for line in lines where needles.contains(where: { line.range(of: $0) != nil }) {
+            guard let o = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
+            switch o["type"] as? String {
+            case "custom-title": e.custom = (o["customTitle"] as? String) ?? (o["title"] as? String) ?? e.custom
+            case "agent-name": e.agent = (o["agentName"] as? String) ?? e.agent
+            case "ai-title": e.ai = (o["aiTitle"] as? String) ?? e.ai
+            default: break
+            }
+        }
+    }
+}
+
 // MARK: - Jumping to the exact Terminal tab
 
 enum TerminalTabs {
     /// The terminal device (e.g. "ttys003") of the first live process in the hook's pid chain.
-    /// Each Terminal tab has its own, so it names the tab.
+    /// For a session run straight in a Terminal tab, it names that tab. (A background session
+    /// shown by `claude agents` runs on its own pseudo-terminal, which no tab has.)
     static func tty(pids: [pid_t]) -> String? {
         for pid in pids where kill(pid, 0) == 0 {
             var info = kinfo_proc()
@@ -260,29 +308,64 @@ enum TerminalTabs {
         return nil
     }
 
-    /// Selects the Terminal tab on `tty` and brings its window to the front. The first time, macOS
-    /// asks whether Touchbar Claude may control Terminal; if you say no, this returns false.
-    static func select(tty: String) -> Bool {
-        guard tty.range(of: "^ttys[0-9]+$", options: .regularExpression) != nil else { return false }
+    private struct Tab { var window: Int32; var index: Int32; var tty: String; var title: String }
+
+    /// Every Terminal tab. The script takes no input, so nothing from a session ends up in it.
+    private static func tabs() -> [Tab] {
         let source = """
+        set out to {}
         tell application "Terminal"
             repeat with w in windows
                 try -- some windows (Settings, panels) have no tabs
+                    set wid to id of w
+                    set i to 0
                     repeat with t in tabs of w
-                        if tty of t is "/dev/\(tty)" then
-                            set selected of t to true
-                            set index of w to 1
-                            activate
-                            return true
-                        end if
+                        set i to i + 1
+                        set end of out to {wid, i, tty of t, custom title of t}
                     end repeat
                 end try
             end repeat
         end tell
-        return false
+        return out
         """
         var err: NSDictionary?
-        let result = NSAppleScript(source: source)?.executeAndReturnError(&err)
-        return err == nil && result?.booleanValue == true
+        guard let list = NSAppleScript(source: source)?.executeAndReturnError(&err), err == nil,
+              list.numberOfItems > 0 else { return [] }
+        return (1...list.numberOfItems).compactMap { i in
+            guard let d = list.atIndex(i), d.numberOfItems >= 4,
+                  let w = d.atIndex(1)?.int32Value, let n = d.atIndex(2)?.int32Value else { return nil }
+            return Tab(window: w, index: n, tty: d.atIndex(3)?.stringValue ?? "", title: d.atIndex(4)?.stringValue ?? "")
+        }
+    }
+
+    /// A tab title without Claude's leading status mark ("✳ name", "◑ name").
+    private static func bareTitle(_ t: String) -> String {
+        guard let sp = t.firstIndex(of: " ") else { return t }
+        let mark = t[..<sp]
+        return mark.count <= 2 && !mark.contains(where: { $0.isLetter || $0.isNumber }) ? String(t[t.index(after: sp)...]) : t
+    }
+
+    /// Selects the session's Terminal tab, found by its terminal device, else by its title (the
+    /// session's name), and brings its window to the front. The first time, macOS asks whether
+    /// Touchbar Claude may control Terminal; if you say no, this returns false.
+    static func select(tty: String?, title: String?) -> Bool {
+        let all = tabs()
+        var match = tty.flatMap { t in all.first { $0.tty == "/dev/\(t)" } }
+        if match == nil, let title, !title.isEmpty {
+            match = all.first { bareTitle($0.title) == title }
+                ?? (title.count >= 8 ? all.first { $0.title.contains(title) } : nil)
+        }
+        guard let m = match else { return false }
+        let source = """
+        tell application "Terminal"
+            set w to window id \(m.window)
+            set selected of tab \(m.index) of w to true
+            set index of w to 1
+            activate
+        end tell
+        """
+        var err: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&err)
+        return err == nil
     }
 }
