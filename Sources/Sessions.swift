@@ -29,6 +29,13 @@ enum SessionMeta {
 
     /// False once every process in the session's pid chain has exited (tab closed, Claude killed
     /// without its SessionEnd hook). True when there is no chain to check.
+    /// A spare process Claude Code starts ahead of the next background job: it reports a session
+    /// start but has no transcript and no tab, so its chip could never jump anywhere.
+    static func isSpare(_ s: StatusModel.Session) -> Bool {
+        guard s.state == "idle", let path = lines(s.id).first, !path.isEmpty else { return false }
+        return !FileManager.default.fileExists(atPath: path)
+    }
+
     static func isAlive(_ sid: String) -> Bool {
         let l = lines(sid)
         let pids = (l.count > 3 ? l[3] : "").split(separator: " ").compactMap { pid_t($0) }
@@ -254,6 +261,7 @@ enum SessionTitles {
 
     static func title(sessionId sid: String) -> String? {
         if Demo.active { return Demo.title(sid) }
+        if let j = jobName(sid) { return j }
         guard let path = SessionMeta.lines(sid).first, !path.isEmpty else { return nil }
         var e = cache[path] ?? Entry()
         let now = CACurrentMediaTime()
@@ -264,6 +272,24 @@ enum SessionTitles {
         }
         let t = !e.custom.isEmpty ? e.custom : !e.agent.isEmpty ? e.agent : e.ai
         return t.isEmpty ? nil : t
+    }
+
+    /// A background session's job name (`~/.claude/jobs/<first 8 of the id>/state.json`). It is
+    /// what `claude agents` puts in the title of the Terminal tab showing the session, and some
+    /// sessions have no name in their transcript at all.
+    private static var jobCache: [String: (at: Double, name: String?)] = [:]
+    static func jobName(_ sid: String) -> String? {
+        let now = CACurrentMediaTime()
+        if let c = jobCache[sid], now - c.at < 2 { return c.name }
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude/jobs/\(sid.prefix(8))/state.json")
+        var name: String?
+        if let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           (o["sessionId"] as? String) == sid, let n = o["name"] as? String, !n.isEmpty {
+            name = n
+        }
+        jobCache[sid] = (now, name)
+        return name
     }
 
     private static func read(_ path: String, _ e: inout Entry) {
