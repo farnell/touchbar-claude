@@ -290,6 +290,16 @@ final class MascotView: NSView {
     private var swallowTap = false
     /// Where each chip was last drawn, for tapping.
     private var chipHits: [(CGRect, String)] = []
+    /// The chip under your finger, lit from touch-down until just after its tab is up, so a tap
+    /// shows it landed. `pressedUntil` is when the light finishes fading (infinite while held).
+    private var pressedChip: String?
+    private var pressedUntil: Double = 0
+    private static let pressFade: Double = 0.25
+    /// 0...1: how lit the pressed chip is now.
+    private var pressLevel: Double {
+        guard pressedChip != nil else { return 0 }
+        return max(0, min(1, (pressedUntil - CACurrentMediaTime()) / Self.pressFade))
+    }
     /// Full bar only: show model / context / usage instead of the status text.
     var detailsUntil: Double = 0
     /// The session the details are about (a held chip); nil = the focus session.
@@ -313,6 +323,7 @@ final class MascotView: NSView {
         self.compact = compact
         super.init(frame: NSRect(x: 0, y: 0, width: compact ? 46 : MascotView.fullWidth, height: 30))
         wantsLayer = true
+        allowedTouchTypes = .direct   // touch-down, to light the chip before the tap is recognised
         let tap = NSClickGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.allowedTouchTypes = .direct
         addGestureRecognizer(tap)
@@ -327,15 +338,45 @@ final class MascotView: NSView {
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: compact ? 46 : Self.fullWidth, height: 30) }
 
-    private func chip(at g: NSGestureRecognizer) -> String? {
-        let p = g.location(in: self)
-        return chipHits.first(where: { $0.0.insetBy(dx: -3, dy: -3).contains(p) })?.1
+    private func chip(at g: NSGestureRecognizer) -> String? { chip(at: g.location(in: self)) }
+
+    private func chip(at p: NSPoint) -> String? {
+        chipHits.first(where: { $0.0.insetBy(dx: -3, dy: -3).contains(p) })?.1
+    }
+
+    /// Lights `sid` now, drawn and sent to the Touch Bar before anything else runs.
+    private func press(_ sid: String?, until: Double) {
+        pressedChip = sid
+        pressedUntil = until
+        display()
+        CATransaction.flush()
+    }
+
+    override func touchesBegan(with event: NSEvent) {
+        super.touchesBegan(with: event)
+        guard !showingDetails, let t = event.touches(matching: .began, in: self).first,
+              let sid = chip(at: t.location(in: self)) else { return }
+        press(sid, until: .infinity)
+    }
+
+    override func touchesEnded(with event: NSEvent) { super.touchesEnded(with: event); releasePress() }
+    override func touchesCancelled(with event: NSEvent) { super.touchesCancelled(with: event); releasePress() }
+    /// Finger up without a tap (a hold, or a slide off): let the light fade.
+    private func releasePress() {
+        if pressedUntil == .infinity { pressedUntil = CACurrentMediaTime() + Self.pressFade }
     }
 
     @objc private func tapped(_ g: NSClickGestureRecognizer) {
         if swallowTap { swallowTap = false; return }   // the finger-up that ended a long press
         if showingDetails, let sid = detailsSession { onTapSession?(sid); return }
-        if let sid = chip(at: g) { onTapSession?(sid) } else { onTap?() }
+        guard let sid = chip(at: g) else { onTap?(); return }
+        // Keep the chip lit while its tab comes up (that blocks this thread), then fade it.
+        press(sid, until: .infinity)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.onTapSession?(sid)
+            self.pressedUntil = CACurrentMediaTime() + 0.15 + Self.pressFade
+        }
     }
 
     @objc private func held(_ g: NSPressGestureRecognizer) {
@@ -358,7 +399,8 @@ final class MascotView: NSView {
             Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: false, text: false)
             // The Control Strip can cover the bar's right end, so stop where the view is still visible.
             let maxX = min(bounds.maxX, visibleRect.isEmpty ? bounds.maxX : visibleRect.maxX) - 4
-            chipHits = ChipsRenderer.draw(c, from: Renderer.textX(bounds), to: maxX, bounds: bounds, chips: chips)
+            chipHits = ChipsRenderer.draw(c, from: Renderer.textX(bounds), to: maxX, bounds: bounds, chips: chips,
+                                          pressed: pressedChip, pressLevel: pressLevel)
         } else {
             chipHits = []
             Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: compact)
