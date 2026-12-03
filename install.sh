@@ -124,8 +124,11 @@ PLIST
 check() {
   # Launched with `open` so macOS checks Touchbar Claude's own permission, not this terminal's.
   out=$(mktemp)
-  open -n -W --stdout "$out" "build/Touchbar Claude.app" --args --check-terminal-permission
-  cat "$out"; rm -f "$out"
+  open -n --stdout "$out" "build/Touchbar Claude.app" --args --check-terminal-permission
+  i=0
+  while [ ! -s "$out" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done   # it answers at once
+  if [ -s "$out" ]; then cat "$out"; else echo "Couldn't check: Touchbar Claude didn't answer. Is it built? Run ./install.sh"; fi
+  rm -f "$out"
 }
 
 update() {
