@@ -293,6 +293,11 @@ final class MascotView: NSView {
     var detailsUntil: Double = 0
     /// The session the details are about (a held chip); nil = the focus session.
     var detailsSession: String?
+    /// Menu bar → "Show a chip per session" (on unless turned off).
+    static var sessionChips: Bool {
+        get { UserDefaults.standard.object(forKey: "sessionChips") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "sessionChips") }
+    }
     /// How long the details stay up before the bar goes back to the chips or status.
     static let detailsSeconds: Double = 5
     var showingDetails: Bool { !compact && CACurrentMediaTime() < detailsUntil }
@@ -347,7 +352,7 @@ final class MascotView: NSView {
             Renderer.draw(c, bounds: NSRect(x: 0, y: 0, width: 46, height: bounds.height), scene: model.scene(), compact: true)
             let (d, l) = model.detailInfo(for: detailsSession)
             DetailsRenderer.draw(c, bounds: bounds, details: d, limits: l)
-        } else if !compact, case let chips = model.chips(), chips.count >= 2 {
+        } else if !compact, MascotView.sessionChips, case let chips = model.chips(), chips.count >= 2 {
             // Two or more sessions: one chip per session instead of the status text.
             Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: false, text: false)
             // The Control Strip can cover the bar's right end, so stop where the view is still visible.
@@ -507,6 +512,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let auto = menu.addItem(withTitle: "Pop up when status changes", action: #selector(toggleAuto(_:)), keyEquivalent: "")
         auto.target = self
         auto.state = autoShow ? .on : .off
+        let chipsItem = menu.addItem(withTitle: "Show a chip per session", action: #selector(toggleChips(_:)), keyEquivalent: "")
+        chipsItem.target = self
+        chipsItem.state = MascotView.sessionChips ? .on : .off
         menu.addItem(.separator())
         let previewMenu = NSMenu()
         for (title, m) in [("Idle", Mood.idle), ("Building", .working), ("Needs you", .waiting), ("Done + flag", .done)] {
@@ -524,6 +532,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     func menuWillOpen(_ menu: NSMenu) {
         let s = model.scene()
         statusLine.title = "\(s.title.trimmingCharacters(in: CharacterSet(charactersIn: "."))) — \(s.subtitle)"
+    }
+
+    @objc private func toggleChips(_ sender: NSMenuItem) {
+        MascotView.sessionChips.toggle()
+        sender.state = MascotView.sessionChips ? .on : .off
     }
 
     @objc private func toggleAuto(_ sender: NSMenuItem) {

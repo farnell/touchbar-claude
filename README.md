@@ -12,7 +12,7 @@ A little Claude guy on your MacBook Touch Bar that shows what Claude Code is doi
 
 ### Several sessions: one chip each
 
-With two or more Claude Code sessions running, say one in each Terminal tab, the bar shows one chip per session, so you can see which one needs you next.
+With two or more Claude Code sessions running, say one in each Terminal tab, the bar shows one chip per session, so you can see which one needs you next. To keep the one-line status instead, turn off **Show a chip per session** in the menu bar icon.
 
 <img width="1004" alt="Touch Bar with five session chips: login bug asking for permission, dark mode finished, billing and API docs working, website idle" src="docs/images/chips-needs-you.png" />
 
