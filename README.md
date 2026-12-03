@@ -1,6 +1,6 @@
 # Touchbar Claude
 
-> **This fork** ([farnell/touchbar-claude](https://github.com/farnell/touchbar-claude)) adds [session chips](#several-sessions-one-chip-each): one chip per Claude session, so with a session in each Terminal tab you can see which one needs you and tap to jump to its tab. Upstream: [nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude).
+> **This fork, by [Matt Farnell](https://github.com/farnell) ([@farnell](https://github.com/farnell)),** adds [session chips](#several-sessions-one-chip-each): one chip per Claude session, so with a session in each Terminal tab you can see which one needs you and tap to jump to its tab. It also adds a one-line install, update and uninstall. Touchbar Claude was made by [Janelle Tan](https://github.com/nokzon) ([nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude)).
 
 A little Claude guy on your MacBook Touch Bar that shows what Claude Code is doing!
 
@@ -121,9 +121,9 @@ Touchbar Claude hides them when they might be out of date, so you'll see them:
 
 - after Claude's first reply in a Terminal session
 - for up to 5 minutes after Claude's latest reply
-- when the Touch Bar is showing that Terminal session
+- for the session whose details you're looking at
 
-If they're missing, send a message in Terminal and hold the mascot again.
+If they're missing, send a message in that session and hold its chip (or the mascot) again.
 
 If you use your own status line, see [Already have a status line?](#already-have-a-status-line)
 
@@ -187,7 +187,7 @@ Touchbar Claude doesn't update itself. To get the latest version:
 
 That downloads the latest version of this fork, rebuilds the app, refreshes its Claude Code hooks and restarts it. If it starts at login, it keeps doing so.
 
-To hear about new versions, click **Watch → Custom → Releases** at the top of the GitHub page.
+To hear about changes, click **Watch** at the top of the GitHub page.
 
 To also bring in new versions from the original project ([nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude)), merge them in, then reinstall:
 
@@ -212,7 +212,7 @@ That removes its Claude Code hooks (your own hooks and status line stay), its fi
 
 ## License
 
-Made by [Janelle Tan](https://github.com/nokzon). Session chips added in this fork. Released under the [MIT License](LICENSE).
+Made by [Janelle Tan](https://github.com/nokzon). Session chips, jumping to Terminal tabs and the simpler installer added in this fork by [Matt Farnell](https://github.com/farnell) ([@farnell](https://github.com/farnell)). Released under the [MIT License](LICENSE).
 
 If you share or build on this, please keep the copyright notice and link back here.
 
