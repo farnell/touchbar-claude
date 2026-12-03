@@ -1,6 +1,6 @@
 # Touchbar Claude
 
-> **This fork** ([farnell/touchbar-claude](https://github.com/farnell/touchbar-claude)) adds [session chips](#session-chips-one-per-claude-session): one chip per Claude session, so with a session in each Terminal tab you can see which one needs you and tap to jump to its tab. Upstream: [nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude).
+> **This fork** ([farnell/touchbar-claude](https://github.com/farnell/touchbar-claude)) adds [session chips](#several-sessions-one-chip-each): one chip per Claude session, so with a session in each Terminal tab you can see which one needs you and tap to jump to its tab. Upstream: [nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude).
 
 A little Claude guy on your MacBook Touch Bar that shows what Claude Code is doing!
 
@@ -9,6 +9,33 @@ A little Claude guy on your MacBook Touch Bar that shows what Claude Code is doi
 <br>
 
 ## What it shows (╭ರ_•́)
+
+### Several sessions: one chip each
+
+With two or more Claude Code sessions running, say one in each Terminal tab, the bar shows one chip per session, so you can see which one needs you next.
+
+<img width="1004" alt="Touch Bar with five session chips: login bug asking for permission, dark mode finished, billing and API docs working, website idle" src="docs/images/chips-needs-you.png" />
+
+**login bug** has been asking for permission for 3 minutes, **dark mode** finished 2 minutes ago, **billing** and **API docs** are working, and **website** is waiting for its first prompt.
+
+<img width="1004" alt="Touch Bar with four session chips: dark mode finished, billing, API docs and login bug working" src="docs/images/chips-working.png" />
+
+Nothing is asking for permission: **dark mode** finished, and the other three are working.
+
+| Chip | Means |
+|---|---|
+| Pulsing orange, **!** | Asking for permission. Shows how long it has waited |
+| Green, **✓** | Finished: your turn. Shows how long ago |
+| Spinner | Working |
+| Grey ring | Idle, waiting for your first prompt |
+
+Chips are sorted by who needs you: asking first, then finished, then working, then idle. Within a group, the one that has waited longest comes first.
+
+Each chip shows the session's name, the one Claude Code shows in `claude agents` and as the tab title (a name you gave it, else its AI-written title). A session without a name yet shows its git branch, or its project on `main` or `master`. Projects that share a prefix show only what differs (`acme-web` and `acme-api` become `web` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
+
+### One session
+
+With one session, the bar shows what it's doing in words:
 
 #### Ready
 
@@ -39,8 +66,16 @@ A little Claude guy on your MacBook Touch Bar that shows what Claude Code is doi
 
 ## Tap and hold (｡- .•)
 
-- **Tap** the mascot to jump back to your Claude session.
-- **Hold** the mascot to see details about the session.
+- **Tap a chip** to jump to that session's Terminal tab.
+- **Hold a chip** to see that session's details. Tap while they show to jump to it.
+- **Tap the mascot** to jump to the session it's reacting to (the only one, when there's just one).
+- **Hold the mascot** to see that session's details.
+
+<img width="1004" alt="Touch Bar showing details for the held billing chip: model, context, 5-hour and weekly usage, project and branch" src="docs/images/chip-details.png" />
+
+Holding **billing**: its model, context, plan usage, and project and branch.
+
+### What the details show
 
 What you see depends on where you're using Claude Code:
 
@@ -64,6 +99,18 @@ What you see depends on where you're using Claude Code:
 
 <br>
 
+### Jumping to a Terminal tab
+
+A tap finds the session's tab: the tab running it or, for a background session, the `claude agents` tab showing it (by its title, the session's name). If no tab shows it, Terminal comes forward. Other apps (iTerm, VS Code, the Claude app) come forward without picking a tab.
+
+The first time, macOS asks whether Touchbar Claude may control Terminal: click **Allow**. If you say no, a tap only brings Terminal forward. You can change it in System Settings → Privacy & Security → Automation; Terminal doesn't need restarting. To check it without tapping:
+
+```bash
+~/touchbar-claude/install.sh --check
+```
+
+<br>
+
 ### Why can't I see my usage limits? (≖_≖ )
 
 Claude Code only shares usage limits with Touchbar Claude in Terminal, and only for Claude subscriptions, not API keys.
@@ -77,33 +124,6 @@ Touchbar Claude hides them when they might be out of date, so you'll see them:
 If they're missing, send a message in Terminal and hold the mascot again.
 
 If you use your own status line, see [Already have a status line?](#already-have-a-status-line)
-
-<br>
-
-## Session chips (one per Claude session)
-
-With two or more Claude Code sessions running, the bar shows one chip per session instead of the status text, so you can see which Terminal tab needs you next.
-
-| Chip | Means |
-|---|---|
-| Pulsing orange, **!** | Asking for permission. Shows how long it has waited |
-| Green, **✓** | Finished: your turn. Shows how long ago |
-| Spinner | Working |
-| Grey ring | Idle, waiting for your first prompt |
-
-Chips are sorted by who needs you: asking first, then finished, then working, then idle. Within a group, the one that has waited longest comes first.
-
-Each chip shows the session's name, the one Claude Code shows in `claude agents` and as the tab title (a name you gave it, else its AI-written title). A session without a name yet shows its git branch, or its project on `main` or `master`. Projects that share a prefix show only what differs (`acme-web` and `acme-api` become `web` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
-
-- **Tap a chip** to jump to that session's Terminal tab: the tab running it, or for a background session, the `claude agents` tab showing it (found by its title). If no tab shows it, Terminal comes forward. The first time, macOS asks whether Touchbar Claude may control Terminal. If you say no, a tap only brings Terminal forward. Other apps (iTerm, VS Code, the Claude app) are brought forward without picking a tab.
-- **Hold a chip** to see that session's details. Tap while they show to jump to it.
-- **Tap or hold the mascot** for the session the mascot is reacting to, as before.
-
-You can change the permission in System Settings → Privacy & Security → Automation. Terminal doesn't need restarting. To check it without tapping:
-
-```bash
-~/touchbar-claude/install.sh --check
-```
 
 <br>
 
@@ -147,6 +167,7 @@ You only need to install once. After that:
 - **Stop it:** menu bar icon → Quit Touchbar Claude
 - **Check it may switch Terminal tabs:** `~/touchbar-claude/install.sh --check`
 - **After changing the code:** `~/touchbar-claude/install.sh` rebuilds and restarts it
+- **Show made-up sessions** (for screenshots): quit it, then `open ~/touchbar-claude/build/Touchbar\ Claude.app --args --demo chips` (or `working`, `details`). Quit and open it again for your real sessions
 
 <br>
 

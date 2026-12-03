@@ -253,6 +253,7 @@ enum SessionTitles {
     private static let needles = ["\"custom-title\"", "\"agent-name\"", "\"ai-title\""].map { Data($0.utf8) }
 
     static func title(sessionId sid: String) -> String? {
+        if Demo.active { return Demo.title(sid) }
         guard let path = SessionMeta.lines(sid).first, !path.isEmpty else { return nil }
         var e = cache[path] ?? Entry()
         let now = CACurrentMediaTime()

@@ -83,6 +83,7 @@ final class StatusModel {
     }
 
     private static func readSessions() -> [Session] {
+        if let demo = Demo.sessions() { return demo }
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
         let now = Date().timeIntervalSince1970
@@ -136,6 +137,7 @@ final class StatusModel {
     func detailInfo(for sessionId: String? = nil) -> (SessionDetails?, Limits?) {
         let now = CACurrentMediaTime()
         let sid = sessionId ?? focusSession?.id
+        if let sid, let demo = Demo.details(sid) { return demo }
         if let c = detailCache, now - c.at < 1, c.sid == sid { return (c.details, c.limits) }
         var d: SessionDetails?
         if let sid {
@@ -451,6 +453,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
         model.tick()
         showBar()
+        if let held = Demo.heldSession {   // README screenshot: details of a held chip, kept up
+            fullView.detailsSession = held
+            fullView.detailsUntil = .greatestFiniteMagnitude
+        }
 
         timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(timer!, forMode: .common)
