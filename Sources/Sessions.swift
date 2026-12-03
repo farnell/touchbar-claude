@@ -129,7 +129,8 @@ enum ChipsRenderer {
     private static let clay: UInt32 = 0xD97757, green: UInt32 = 0x8BD17C
 
     /// Draws the chips between `x0` and `maxX`; returns each chip's rect and session id for tapping.
-    static func draw(_ c: CGContext, from x0: CGFloat, to maxX: CGFloat, bounds: CGRect, chips: [Chip]) -> [(CGRect, String)] {
+    static func draw(_ c: CGContext, from x0: CGFloat, to maxX: CGFloat, bounds: CGRect, chips: [Chip],
+                     pressed: String? = nil, pressLevel: Double = 0) -> [(CGRect, String)] {
         guard !chips.isEmpty else { return [] }
         let avail = maxX - x0
         let natural = chips.map { min(maxW, pad + dot + gap + width($0.name, nameFont) + timeWidth($0) + pad) }
@@ -159,6 +160,16 @@ enum ChipsRenderer {
                  x: tx, midY: r.midY, width: r.maxX - pad - tw - tx)
             if let e = chip.elapsed {
                 text(elapsedText(e), timeFont, NSColor(white: 1, alpha: 0.6), x: r.maxX - pad - tw + 5, midY: r.midY, width: tw - 5)
+            }
+            if chip.sessionId == pressed, pressLevel > 0 {   // pressed: a light wash and a bright edge
+                let a = CGFloat(pressLevel)
+                let path = CGPath(roundedRect: r, cornerWidth: 6, cornerHeight: 6, transform: nil)
+                c.setFillColor(CGColor(gray: 1, alpha: 0.28 * a))
+                c.addPath(path); c.fillPath()
+                c.setStrokeColor(CGColor(gray: 1, alpha: 0.9 * a))
+                c.setLineWidth(1.5)
+                c.addPath(CGPath(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), cornerWidth: 5.5, cornerHeight: 5.5, transform: nil))
+                c.strokePath()
             }
             hits.append((r, chip.sessionId))
             x = r.maxX + spacing
