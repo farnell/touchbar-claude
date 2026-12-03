@@ -361,9 +361,11 @@ final class MascotView: NSView {
 
     override func touchesEnded(with event: NSEvent) { super.touchesEnded(with: event); releasePress() }
     override func touchesCancelled(with event: NSEvent) { super.touchesCancelled(with: event); releasePress() }
-    /// Finger up without a tap (a hold, or a slide off): let the light fade.
+    /// Finger up. A tap is recognised just after this (~0.15 s later), so stay fully lit for a
+    /// moment before fading: fading at once and relighting on the tap looked like a double flash.
+    /// If no tap comes (a hold, or a slide off), the light then fades.
     private func releasePress() {
-        if pressedUntil == .infinity { pressedUntil = CACurrentMediaTime() + Self.pressFade }
+        if pressedUntil == .infinity { pressedUntil = CACurrentMediaTime() + 0.35 + Self.pressFade }
     }
 
     @objc private func tapped(_ g: NSClickGestureRecognizer) {
