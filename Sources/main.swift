@@ -334,6 +334,7 @@ final class MascotView: NSView {
         guard g.state == .began else { return }
         swallowTap = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.swallowTap = false }
+        if showingDetails { detailsUntil = 0; return }   // holding again closes the details
         if let sid = chip(at: g) { onLongPressSession?(sid) } else { onLongPress?() }
     }
 
