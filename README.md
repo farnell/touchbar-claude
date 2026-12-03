@@ -102,31 +102,24 @@ Each chip shows the session's name, the one Claude Code shows in `claude agents`
 You can change the permission in System Settings → Privacy & Security → Automation. Terminal doesn't need restarting. To check it without tapping:
 
 ```bash
-open -n -W --stdout /dev/stdout "build/Touchbar Claude.app" --args --check-terminal-permission
+~/touchbar-claude/install.sh --check
 ```
 
 <br>
 
 ## Install („• ֊ •„)
 
-Open Terminal, download this fork and go into its folder:
+You need a MacBook Pro with a Touch Bar, and Apple's Command Line Tools to build it (if they're missing, the installer tells you how to get them).
+
+Paste this into Terminal:
 
 ```bash
-git clone https://github.com/farnell/touchbar-claude.git
-cd touchbar-claude
+git clone https://github.com/farnell/touchbar-claude.git ~/touchbar-claude && ~/touchbar-claude/install.sh --login
 ```
 
-Run the installer. It builds the app, sets up the Claude Code hooks and starts it:
+That downloads it to `~/touchbar-claude`, builds the app, adds its Claude Code hooks, starts it, and starts it again whenever you log in. To start it yourself instead, leave off `--login`.
 
-```bash
-./install.sh
-```
-
-To have it start on its own every time you log in, run this once instead:
-
-```bash
-./install.sh --login
-```
+Claude sessions that are already open show up after their next prompt. The first time you tap a session chip, macOS asks whether Touchbar Claude may control Terminal: click **Allow**.
 
 ### Already have a status line?
 
@@ -149,11 +142,11 @@ Thanks to [@TheIrrelevant](https://github.com/TheIrrelevant) for the tip!
 
 You only need to install once. After that:
 
-- **Start it** (for example after restarting your Mac): `open "build/Touchbar Claude.app"`
-- **After changing the code:** `./build.sh`, then quit Touchbar Claude from its menu bar icon and open it again
+- **Start it** (if you didn't use `--login`): `open ~/touchbar-claude/build/Touchbar\ Claude.app`
 - **Preview an animation:** menu bar icon → Preview animation
 - **Stop it:** menu bar icon → Quit Touchbar Claude
-- **Check it may switch Terminal tabs:** `open -n -W --stdout /dev/stdout "build/Touchbar Claude.app" --args --check-terminal-permission`
+- **Check it may switch Terminal tabs:** `~/touchbar-claude/install.sh --check`
+- **After changing the code:** `~/touchbar-claude/install.sh` rebuilds and restarts it
 
 <br>
 
@@ -163,40 +156,34 @@ You only need to install once. After that:
 
 ## Updating 〜⁠(⁠꒪⁠꒳⁠꒪⁠)⁠〜
 
-Touchbar Claude doesn't update itself. To get the latest version, go to the project folder and pull the changes:
+Touchbar Claude doesn't update itself. To get the latest version:
 
 ```bash
-cd path/to/touchbar-claude
-git pull
+~/touchbar-claude/install.sh --update
 ```
 
-Then run the installer again. It rebuilds the app, refreshes the Claude Code hooks and restarts Touchbar Claude:
-
-```bash
-./install.sh
-```
-
-If you set it up to start at login, use `./install.sh --login` instead.
-
-`git pull` gets this fork's changes. To also bring in new versions from the original project ([nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude)), merge them in, then run the installer:
-
-```bash
-git remote add upstream https://github.com/nokzon/touchbar-claude.git   # once
-git fetch upstream
-git merge upstream/main
-```
+That downloads the latest version of this fork, rebuilds the app, refreshes its Claude Code hooks and restarts it. If it starts at login, it keeps doing so.
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the GitHub page.
+
+To also bring in new versions from the original project ([nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude)), merge them in, then reinstall:
+
+```bash
+cd ~/touchbar-claude
+git remote add upstream https://github.com/nokzon/touchbar-claude.git   # once
+git fetch upstream && git merge upstream/main
+./install.sh
+```
 
 <br>
 
 ## Uninstall (•́ ᴖ •̀)
 
 ```bash
-./install.sh --uninstall
+~/touchbar-claude/install.sh --uninstall && rm -rf ~/touchbar-claude
 ```
 
-This removes the Claude Code hooks, the start-at-login item and Touchbar Claude's files in `~/.claude/claudebar`. To also remove its permission to control Terminal, turn it off in System Settings → Privacy & Security → Automation.
+That removes its Claude Code hooks (your own hooks and status line stay), its files in `~/.claude/claudebar`, starting at login and its permission to control Terminal, then deletes the app. Your Claude Code settings from before the last install are kept in `~/.claude/settings.json.claudebar-backup`.
 
 <br>
 
