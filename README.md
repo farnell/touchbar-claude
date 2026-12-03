@@ -1,5 +1,7 @@
 # Touchbar Claude
 
+> **This fork** ([farnell/touchbar-claude](https://github.com/farnell/touchbar-claude)) adds [session chips](#session-chips-one-per-claude-session): one chip per Claude session, so with a session in each Terminal tab you can see which one needs you and tap to jump to its tab. Upstream: [nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude).
+
 A little Claude guy on your MacBook Touch Bar that shows what Claude Code is doing!
 
 <img width="900" alt="image" src="https://github.com/user-attachments/assets/f6561446-86c8-4908-834e-499452944474" />
@@ -75,6 +77,29 @@ Touchbar Claude hides them when they might be out of date, so you'll see them:
 If they're missing, send a message in Terminal and hold the mascot again.
 
 If you use your own status line, see [Already have a status line?](#already-have-a-status-line)
+
+<br>
+
+## Session chips (one per Claude session)
+
+With two or more Claude Code sessions running, the bar shows one chip per session instead of the status text, so you can see which Terminal tab needs you next.
+
+| Chip | Means |
+|---|---|
+| Pulsing orange, **!** | Asking for permission. Shows how long it has waited |
+| Green, **✓** | Finished: your turn. Shows how long ago |
+| Spinner | Working |
+| Grey ring | Idle, waiting for your first prompt |
+
+Chips are sorted by who needs you: asking first, then finished, then working, then idle. Within a group, the one that has waited longest comes first.
+
+Each chip is named after its git branch, or its project when it is on `main` or `master`. Projects that share a prefix show only what differs (`datadingo-app` and `datadingo-api` become `app` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
+
+- **Tap a chip** to jump to that session's Terminal tab. The first time, macOS asks whether Touchbar Claude may control Terminal. If you say no, a tap only brings Terminal forward. Other apps (iTerm, VS Code, the Claude app) are brought forward without picking a tab.
+- **Hold a chip** to see that session's details. Tap while they show to jump to it.
+- **Tap or hold the mascot** for the session the mascot is reacting to, as before.
+
+The macOS permission is tied to the app's build. After `./build.sh` you may be asked again; you can change it in System Settings → Privacy & Security → Automation.
 
 <br>
 

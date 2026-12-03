@@ -1,0 +1,288 @@
+import Cocoa
+
+// Session chips: one chip per Claude Code session on the full bar, so you can see at a glance
+// which terminal tab needs you next, and tap a chip to jump straight to that tab.
+
+struct Chip {
+    /// Sort order: asking for permission first, then finished (your turn), then working, then idle.
+    enum Kind: Int { case waiting = 0, done, working, idle }
+    var sessionId: String
+    var kind: Kind
+    var name: String
+    var elapsed: Double?   // how long it has been waiting on you; nil while working or idle
+}
+
+/// The hook's per-session meta file (transcript, cwd, app, pid chain, project, branch),
+/// re-read at most every 2 seconds per session.
+enum SessionMeta {
+    static let dir = StatusModel.dir.deletingLastPathComponent().appendingPathComponent("meta")
+    private static var cache: [String: (at: Double, lines: [String])] = [:]
+
+    static func lines(_ sid: String) -> [String] {
+        let now = CACurrentMediaTime()
+        if let c = cache[sid], now - c.at < 2 { return c.lines }
+        let l = (try? String(contentsOf: dir.appendingPathComponent(sid), encoding: .utf8))?
+            .components(separatedBy: "\n") ?? []
+        cache[sid] = (now, l)
+        return l
+    }
+
+    /// False once every process in the session's pid chain has exited (tab closed, Claude killed
+    /// without its SessionEnd hook). True when there is no chain to check.
+    static func isAlive(_ sid: String) -> Bool {
+        let l = lines(sid)
+        let pids = (l.count > 3 ? l[3] : "").split(separator: " ").compactMap { pid_t($0) }
+        return pids.isEmpty || pids.contains { kill($0, 0) == 0 }
+    }
+
+    /// Project name and a short label: the branch's last part, or the project when on main/master.
+    static func names(_ sid: String) -> (project: String, short: String) {
+        let l = lines(sid)
+        var project = l.count > 4 ? l[4] : ""
+        if project.isEmpty, l.count > 1 { project = (l[1] as NSString).lastPathComponent }
+        let branch = l.count > 5 ? l[5] : ""
+        if !branch.isEmpty, branch != "main", branch != "master" {
+            return (project, String(branch.split(separator: "/").last ?? Substring(branch)))
+        }
+        return (project, project.isEmpty ? "session" : project)
+    }
+}
+
+extension StatusModel {
+    func chips() -> [Chip] {
+        let now = Date().timeIntervalSince1970
+        var out: [(chip: Chip, since: Double, project: String)] = []
+        for s in sessions where SessionMeta.isAlive(s.id) {
+            let kind: Chip.Kind, elapsed: Double?
+            switch s.state {
+            case "waiting": kind = .waiting; elapsed = now - s.since
+            case "done": kind = .done; elapsed = now - s.since
+            case "working" where now - s.updated < Self.staleWorking: kind = .working; elapsed = nil
+            default: kind = .idle; elapsed = nil
+            }
+            let (project, short) = SessionMeta.names(s.id)
+            out.append((Chip(sessionId: s.id, kind: kind, name: short, elapsed: elapsed), s.since, project))
+        }
+        // Projects sharing a prefix ("datadingo-app", "datadingo-api") show only what differs.
+        // Each project drops the longest prefix it shares with any other one.
+        let projects = Array(Set(out.map(\.project).filter { !$0.isEmpty }))
+        var short: [String: String] = [:]
+        for p in projects {
+            let cut = projects.filter { $0 != p }.map { Self.sharedPrefix([p, $0]) }.max() ?? 0
+            short[p] = String(p.dropFirst(cut))
+        }
+        for i in out.indices where out[i].chip.name == out[i].project {
+            out[i].chip.name = short[out[i].project] ?? out[i].project
+        }
+        // The same label twice: first add the project (one branch in two repos), then number them.
+        var counts = Dictionary(grouping: out, by: { $0.chip.name }).mapValues(\.count)
+        for i in out.indices where counts[out[i].chip.name, default: 0] > 1 && (short[out[i].project] ?? out[i].project) != out[i].chip.name {
+            out[i].chip.name = "\(short[out[i].project] ?? out[i].project) · \(out[i].chip.name)"
+        }
+        counts = Dictionary(grouping: out, by: { $0.chip.name }).mapValues(\.count)
+        var seen: [String: Int] = [:]
+        for i in out.indices.sorted(by: { out[$0].chip.sessionId < out[$1].chip.sessionId })
+        where counts[out[i].chip.name, default: 0] > 1 {
+            let n = seen[out[i].chip.name, default: 0] + 1
+            seen[out[i].chip.name] = n
+            if n > 1 { out[i].chip.name += " \(n)" }
+        }
+        // Within a group, the one that has been in that state longest comes first.
+        return out.sorted { a, b in
+            if a.chip.kind != b.chip.kind { return a.chip.kind.rawValue < b.chip.kind.rawValue }
+            if a.since != b.since { return a.since < b.since }
+            return a.chip.sessionId < b.chip.sessionId
+        }.map(\.chip)
+    }
+
+    /// Length of the prefix all names share, cut back to just after a "-", "_" or "." (0 if none,
+    /// or fewer than two names, or the cut would leave a name empty).
+    static func sharedPrefix(_ names: [String]) -> Int {
+        guard names.count >= 2, var p = names.first else { return 0 }
+        for n in names.dropFirst() { while !n.hasPrefix(p) { p.removeLast() } }
+        guard let sep = p.lastIndex(where: { "-_.".contains($0) }) else { return 0 }
+        let len = p.distance(from: p.startIndex, to: sep) + 1
+        return names.allSatisfy({ $0.count > len }) ? len : 0
+    }
+}
+
+// MARK: - Drawing
+
+enum ChipsRenderer {
+    private static let nameFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    private static let h: CGFloat = 24, pad: CGFloat = 8, dot: CGFloat = 8, gap: CGFloat = 6
+    private static let spacing: CGFloat = 6, maxW: CGFloat = 190, minW: CGFloat = 72, moreW: CGFloat = 34
+
+    private static func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
+        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: a)
+    }
+    private static let clay: UInt32 = 0xD97757, green: UInt32 = 0x8BD17C
+
+    /// Draws the chips between `x0` and `maxX`; returns each chip's rect and session id for tapping.
+    static func draw(_ c: CGContext, from x0: CGFloat, to maxX: CGFloat, bounds: CGRect, chips: [Chip]) -> [(CGRect, String)] {
+        guard !chips.isEmpty else { return [] }
+        let avail = maxX - x0
+        let natural = chips.map { min(maxW, pad + dot + gap + width($0.name, nameFont) + timeWidth($0) + pad) }
+        var shown = chips.count
+        var widths = natural
+        if natural.reduce(0, +) + spacing * CGFloat(chips.count - 1) > avail {
+            // Not enough room: keep as many as fit at the minimum width, the rest go in a "+N" chip.
+            if CGFloat(chips.count) * (minW + spacing) - spacing > avail {
+                shown = max(1, Int((avail - moreW) / (minW + spacing)))
+            }
+            let room = avail - (shown < chips.count ? moreW + spacing : 0) - spacing * CGFloat(shown - 1)
+            widths = fit(Array(natural.prefix(shown)), room: room)
+        }
+
+        let t = CACurrentMediaTime()
+        var hits: [(CGRect, String)] = []
+        var x = x0
+        for (i, chip) in chips.prefix(shown).enumerated() {
+            let r = CGRect(x: x, y: bounds.midY - h / 2, width: widths[i], height: h)
+            c.setFillColor(background(chip.kind, t))
+            c.addPath(CGPath(roundedRect: r, cornerWidth: 6, cornerHeight: 6, transform: nil))
+            c.fillPath()
+            indicator(c, chip.kind, center: CGPoint(x: r.minX + pad + dot / 2, y: r.midY), t: t)
+            let tx = r.minX + pad + dot + gap
+            let tw = timeWidth(chip)
+            text(chip.name, nameFont, NSColor(white: 1, alpha: chip.kind == .idle ? 0.6 : 1),
+                 x: tx, midY: r.midY, width: r.maxX - pad - tw - tx)
+            if let e = chip.elapsed {
+                text(elapsedText(e), timeFont, NSColor(white: 1, alpha: 0.6), x: r.maxX - pad - tw + 5, midY: r.midY, width: tw - 5)
+            }
+            hits.append((r, chip.sessionId))
+            x = r.maxX + spacing
+        }
+        if shown < chips.count {
+            let r = CGRect(x: x, y: bounds.midY - h / 2, width: moreW, height: h)
+            c.setFillColor(CGColor(gray: 1, alpha: 0.08))
+            c.addPath(CGPath(roundedRect: r, cornerWidth: 6, cornerHeight: 6, transform: nil))
+            c.fillPath()
+            text("+\(chips.count - shown)", nameFont, NSColor(white: 1, alpha: 0.7), x: r.minX + 6, midY: r.midY, width: r.width - 8)
+        }
+        return hits
+    }
+
+    /// Shares `room` out: chips that need less keep their natural width, the rest split what's left.
+    private static func fit(_ nat: [CGFloat], room: CGFloat) -> [CGFloat] {
+        var left = room, rest = nat.count, out = nat
+        for i in nat.indices.sorted(by: { nat[$0] < nat[$1] }) {
+            out[i] = min(nat[i], left / CGFloat(rest))
+            left -= out[i]; rest -= 1
+        }
+        return out
+    }
+
+    private static func background(_ k: Chip.Kind, _ t: Double) -> CGColor {
+        switch k {
+        case .waiting: return rgb(clay, 0.45 + 0.2 * CGFloat(sin(t * 4)))   // pulses: needs you
+        case .done: return rgb(green, 0.22)
+        case .working: return CGColor(gray: 1, alpha: 0.10)
+        case .idle: return CGColor(gray: 1, alpha: 0.05)
+        }
+    }
+
+    private static func indicator(_ c: CGContext, _ k: Chip.Kind, center p: CGPoint, t: Double) {
+        let r = dot / 2
+        switch k {
+        case .waiting:
+            c.setFillColor(rgb(0xFFFFFF))
+            c.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: dot, height: dot))
+            c.setFillColor(rgb(clay))
+            c.fill(CGRect(x: p.x - 0.75, y: p.y - 2.75, width: 1.5, height: 3.5))
+            c.fill(CGRect(x: p.x - 0.75, y: p.y + 1.5, width: 1.5, height: 1.5))
+        case .done:
+            c.setStrokeColor(rgb(green))
+            c.setLineWidth(1.8)
+            c.setLineCap(.round); c.setLineJoin(.round)
+            c.move(to: CGPoint(x: p.x - r, y: p.y))
+            c.addLine(to: CGPoint(x: p.x - r / 3, y: p.y + r * 0.75))
+            c.addLine(to: CGPoint(x: p.x + r, y: p.y - r * 0.75))
+            c.strokePath()
+        case .working:
+            let a = CGFloat(fmod(t * 6, 2 * .pi))
+            c.setStrokeColor(CGColor(gray: 1, alpha: 0.9))
+            c.setLineWidth(1.6)
+            c.setLineCap(.round)
+            c.addArc(center: p, radius: r - 0.8, startAngle: a, endAngle: a + 4.2, clockwise: false)
+            c.strokePath()
+        case .idle:
+            c.setStrokeColor(CGColor(gray: 1, alpha: 0.4))
+            c.setLineWidth(1.2)
+            c.strokeEllipse(in: CGRect(x: p.x - r + 0.6, y: p.y - r + 0.6, width: dot - 1.2, height: dot - 1.2))
+        }
+    }
+
+    /// Minutes only, so the text doesn't shift every second.
+    private static func elapsedText(_ s: Double) -> String {
+        let m = Int(max(0, s)) / 60
+        if m < 1 { return "<1m" }
+        return m < 60 ? "\(m)m" : "\(m / 60)h"
+    }
+
+    private static func timeWidth(_ chip: Chip) -> CGFloat {
+        guard let e = chip.elapsed else { return 0 }
+        return ceil(width(elapsedText(e), timeFont)) + 5
+    }
+
+    private static func width(_ s: String, _ f: NSFont) -> CGFloat {
+        NSAttributedString(string: s, attributes: [.font: f]).size().width
+    }
+
+    private static func text(_ s: String, _ f: NSFont, _ col: NSColor, x: CGFloat, midY: CGFloat, width w: CGFloat) {
+        guard w > 8 else { return }
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail   // a label's start says the most: "pipedrive-a…"
+        let a = NSAttributedString(string: s, attributes: [.font: f, .foregroundColor: col, .paragraphStyle: para])
+        let lh = a.size().height
+        a.draw(with: NSRect(x: x, y: midY - lh / 2, width: w, height: lh), options: [.usesLineFragmentOrigin])
+    }
+}
+
+// MARK: - Jumping to the exact Terminal tab
+
+enum TerminalTabs {
+    /// The terminal device (e.g. "ttys003") of the first live process in the hook's pid chain.
+    /// Each Terminal tab has its own, so it names the tab.
+    static func tty(pids: [pid_t]) -> String? {
+        for pid in pids where kill(pid, 0) == 0 {
+            var info = kinfo_proc()
+            var size = MemoryLayout<kinfo_proc>.stride
+            var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { continue }
+            let dev = info.kp_eproc.e_tdev
+            guard dev != -1, let name = devname(dev, mode_t(S_IFCHR)) else { continue }
+            let s = String(cString: name)
+            if s.hasPrefix("ttys") { return s }
+        }
+        return nil
+    }
+
+    /// Selects the Terminal tab on `tty` and brings its window to the front. The first time, macOS
+    /// asks whether Touchbar Claude may control Terminal; if you say no, this returns false.
+    static func select(tty: String) -> Bool {
+        guard tty.range(of: "^ttys[0-9]+$", options: .regularExpression) != nil else { return false }
+        let source = """
+        tell application "Terminal"
+            repeat with w in windows
+                try -- some windows (Settings, panels) have no tabs
+                    repeat with t in tabs of w
+                        if tty of t is "/dev/\(tty)" then
+                            set selected of t to true
+                            set index of w to 1
+                            activate
+                            return true
+                        end if
+                    end repeat
+                end try
+            end repeat
+        end tell
+        return false
+        """
+        var err: NSDictionary?
+        let result = NSAppleScript(source: source)?.executeAndReturnError(&err)
+        return err == nil && result?.booleanValue == true
+    }
+}
