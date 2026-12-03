@@ -293,11 +293,13 @@ final class MascotView: NSView {
     var detailsUntil: Double = 0
     /// The session the details are about (a held chip); nil = the focus session.
     var detailsSession: String?
+    /// How long the details stay up before the bar goes back to the chips or status.
+    static let detailsSeconds: Double = 5
     var showingDetails: Bool { !compact && CACurrentMediaTime() < detailsUntil }
     func toggleDetails(session: String? = nil) {
         let same = showingDetails && detailsSession == session
         detailsSession = session
-        detailsUntil = same ? 0 : CACurrentMediaTime() + 15
+        detailsUntil = same ? 0 : CACurrentMediaTime() + Self.detailsSeconds
     }
 
     init(model: StatusModel, compact: Bool) {
@@ -428,7 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         trayView.onLongPress = { [weak self] in
             self?.showBar()
             self?.fullView.detailsSession = nil
-            self?.fullView.detailsUntil = CACurrentMediaTime() + 15
+            self?.fullView.detailsUntil = CACurrentMediaTime() + MascotView.detailsSeconds
         }
         fullView.onTap = { [weak self] in self?.model.activateFocusApp() }
         fullView.onLongPress = { [weak self] in self?.fullView.toggleDetails() }

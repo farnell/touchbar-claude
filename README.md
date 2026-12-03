@@ -71,7 +71,7 @@ With one session, the bar shows what it's doing in words:
 - **Tap the mascot** to jump to the session it's reacting to (the only one, when there's just one).
 - **Hold the mascot** to see that session's details.
 
-The details close by themselves after 15 seconds, or when you hold anywhere on the bar again.
+The details close by themselves after 5 seconds, or when you hold anywhere on the bar again.
 
 <img width="1004" alt="Touch Bar showing details for the held billing chip: model, context, 5-hour and weekly usage, project and branch" src="docs/images/chip-details.png" />
 
