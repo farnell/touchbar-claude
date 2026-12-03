@@ -93,7 +93,7 @@ With two or more Claude Code sessions running, the bar shows one chip per sessio
 
 Chips are sorted by who needs you: asking first, then finished, then working, then idle. Within a group, the one that has waited longest comes first.
 
-Each chip shows the session's name, the one Claude Code shows in `claude agents` and as the tab title (a name you gave it, else its AI-written title). A session without a name yet shows its git branch, or its project on `main` or `master`. Projects that share a prefix show only what differs (`datadingo-app` and `datadingo-api` become `app` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
+Each chip shows the session's name, the one Claude Code shows in `claude agents` and as the tab title (a name you gave it, else its AI-written title). A session without a name yet shows its git branch, or its project on `main` or `master`. Projects that share a prefix show only what differs (`acme-web` and `acme-api` become `web` and `api`), and identical names are numbered (`api`, `api 2`). Sessions whose processes have exited are hidden.
 
 - **Tap a chip** to jump to that session's Terminal tab: the tab running it, or for a background session, the `claude agents` tab showing it (found by its title). If no tab shows it, Terminal comes forward. The first time, macOS asks whether Touchbar Claude may control Terminal. If you say no, a tap only brings Terminal forward. Other apps (iTerm, VS Code, the Claude app) are brought forward without picking a tab.
 - **Hold a chip** to see that session's details. Tap while they show to jump to it.
@@ -109,10 +109,11 @@ open -n -W --stdout /dev/stdout "build/Touchbar Claude.app" --args --check-termi
 
 ## Install („• ֊ •„)
 
-Open Terminal and go to the project folder:
+Open Terminal, download this fork and go into its folder:
 
 ```bash
-cd path/to/touchbar-claude
+git clone https://github.com/farnell/touchbar-claude.git
+cd touchbar-claude
 ```
 
 Run the installer. It builds the app, sets up the Claude Code hooks and starts it:
@@ -152,6 +153,7 @@ You only need to install once. After that:
 - **After changing the code:** `./build.sh`, then quit Touchbar Claude from its menu bar icon and open it again
 - **Preview an animation:** menu bar icon → Preview animation
 - **Stop it:** menu bar icon → Quit Touchbar Claude
+- **Check it may switch Terminal tabs:** `open -n -W --stdout /dev/stdout "build/Touchbar Claude.app" --args --check-terminal-permission`
 
 <br>
 
@@ -176,6 +178,14 @@ Then run the installer again. It rebuilds the app, refreshes the Claude Code hoo
 
 If you set it up to start at login, use `./install.sh --login` instead.
 
+`git pull` gets this fork's changes. To also bring in new versions from the original project ([nokzon/touchbar-claude](https://github.com/nokzon/touchbar-claude)), merge them in, then run the installer:
+
+```bash
+git remote add upstream https://github.com/nokzon/touchbar-claude.git   # once
+git fetch upstream
+git merge upstream/main
+```
+
 To hear about new versions, click **Watch → Custom → Releases** at the top of the GitHub page.
 
 <br>
@@ -186,11 +196,13 @@ To hear about new versions, click **Watch → Custom → Releases** at the top o
 ./install.sh --uninstall
 ```
 
+This removes the Claude Code hooks, the start-at-login item and Touchbar Claude's files in `~/.claude/claudebar`. To also remove its permission to control Terminal, turn it off in System Settings → Privacy & Security → Automation.
+
 <br>
 
 ## License
 
-Made by [Janelle Tan](https://github.com/nokzon). Released under the [MIT License](LICENSE).
+Made by [Janelle Tan](https://github.com/nokzon). Session chips added in this fork. Released under the [MIT License](LICENSE).
 
 If you share or build on this, please keep the copyright notice and link back here.
 
